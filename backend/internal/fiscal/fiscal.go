@@ -324,19 +324,9 @@ func (s *Service) emitPending(ctx context.Context) {
 // emit manda uma nota para a Notaas. Falso: os créditos acabaram e não vale
 // mandar as próximas.
 func (s *Service) emit(ctx context.Context, j job) bool {
-	document := digits(j.document)
-	taker := Taker{Name: strings.TrimSpace(j.name), Email: j.email, Phone: digits(j.phone), Address: j.address}
-	switch len(document) {
-	case 11:
-		taker.CPF = document
-	case 14:
-		taker.CNPJ = document
-	default:
-		s.fail(ctx, j.id, "o cliente está sem CPF ou CNPJ: preencha o cadastro e emita de novo")
-		return true
-	}
-	if taker.Name == "" {
-		s.fail(ctx, j.id, "o cliente está sem nome: preencha o cadastro e emita de novo")
+	taker, problem := takerFor(j)
+	if problem != "" {
+		s.fail(ctx, j.id, problem)
 		return true
 	}
 	text := strings.TrimSpace(s.cfg.Description)
@@ -364,6 +354,32 @@ func (s *Service) emit(ctx context.Context, j job) bool {
 		s.log.Info("créditos da Notaas de volta: notas liberadas", "count", n)
 	}
 	return true
+}
+
+// takerFor monta o tomador da nota, ou diz o que falta no cadastro.
+//
+// Pessoa física vai sem endereço: o que temos é o endereço de entrega do
+// rastreador, e a NFS-e Nacional (regra E0245, em produção desde 08/12/2026)
+// recusa a nota quando o município do endereço do tomador com CPF não é o do
+// cadastro do CPF na Receita (muitas vezes desatualizado, ou o rastreador foi
+// entregue em outra cidade). O endereço do tomador é opcional na DPS, e a
+// regra só vale quando ele é informado. Pessoa jurídica segue com o endereço.
+func takerFor(j job) (Taker, string) {
+	document := digits(j.document)
+	taker := Taker{Name: strings.TrimSpace(j.name), Email: j.email, Phone: digits(j.phone)}
+	switch len(document) {
+	case 11:
+		taker.CPF = document
+	case 14:
+		taker.CNPJ = document
+		taker.Address = j.address
+	default:
+		return taker, "o cliente está sem CPF ou CNPJ: preencha o cadastro e emita de novo"
+	}
+	if taker.Name == "" {
+		return taker, "o cliente está sem nome: preencha o cadastro e emita de novo"
+	}
+	return taker, ""
 }
 
 // emitFailed decide o que fazer com a recusa: sem créditos, a fila espera

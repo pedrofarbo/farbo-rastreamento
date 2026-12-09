@@ -93,7 +93,7 @@ func (m *recordingFiscalMailer) FiscalIssued(_ context.Context, d mail.FiscalDoc
 
 // A NFS-e das faturas pagas, pela Notaas: só as pagas depois de ligar; a
 // mensalidade pelo valor cheio (com a parcela de um rastreador comprado
-// antes), não o rastreador vendido nem o frete; o tomador com o CPF e o endereço; a nota emitida vai por e-mail
+// antes), não o rastreador vendido nem o frete; o tomador com o CPF, sem o endereço; a nota emitida vai por e-mail
 // uma vez e aparece na ficha e no app (o PDF só do dono); sem CPF, a nota
 // fica recusada até a central emitir de novo; sem créditos na Notaas, a
 // fila espera (um aviso à central, uma nota tentando a cada 15 minutos) e
@@ -195,8 +195,9 @@ func TestFiscalDocuments(t *testing.T) {
 		t.Fatalf("emitidas = %+v", notaas.emitted)
 	}
 	e := notaas.emitted[0]
-	if e.Reference != monthly.String() || e.Taker.CPF != "52998224725" || e.Taker.Name != "Ana Souza" || e.Taker.Address == nil ||
-		e.Taker.Address.City != "São Paulo" || e.Total != float64(monthlyCents)/100 || e.ISSRate != 2 || e.Code != "010700" ||
+	// Pessoa física vai sem endereço (a NFS-e Nacional confere o município com o cadastro do CPF).
+	if e.Reference != monthly.String() || e.Taker.CPF != "52998224725" || e.Taker.Name != "Ana Souza" || e.Taker.Address != nil ||
+		e.Total != float64(monthlyCents)/100 || e.ISSRate != 2 || e.Code != "010700" ||
 		!strings.HasPrefix(e.Text, "Licença de uso do software de rastreamento veicular Farbo — Plano Mensal") {
 		t.Errorf("emissão = %+v (taker %+v)", e, e.Taker)
 	}
